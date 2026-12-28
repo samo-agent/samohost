@@ -99,7 +99,8 @@ MODE=$([ "$APPLY" = 1 ] && echo APPLY || echo DRY-RUN)
 RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 log() { printf '%s [%s] %s\n' "$(date -u +%FT%TZ)" "$MODE" "$*" | tee -a "$LOG"; }
 
-FREED=0; REMOVED=0; SKIPPED=0
+FREED=0; REMOVED=0; SKIPPED=0; ERRORS=0
+START_ISO="$(date -u +%FT%TZ)"
 declare -A PRUNE_PARENTS=()
 declare -A HANDLED=()   # paths already removed/counted this run (dry-run would otherwise count twice)
 
@@ -308,8 +309,8 @@ hard_remove() {
   esac
   if [ -f "$d/.git" ]; then parent="$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"; fi
   if [ "$APPLY" = 1 ]; then
-    backup_tree "$d" "$want" || { skip "$d" "backup failed or unverified, kept"; return 1; }
-    do_rm "$d" || { skip "$d" "rm failed (see log)"; return 1; }
+    backup_tree "$d" "$want" || { ERRORS=$((ERRORS+1)); skip "$d" "backup failed or unverified, kept"; return 1; }
+    do_rm "$d" || { ERRORS=$((ERRORS+1)); skip "$d" "rm failed (see log)"; return 1; }
     for t in "${TOMBS[@]}"; do log "$t"; done
     [ -n "$parent" ] && [ -d "$parent" ] && PRUNE_PARENTS["${parent%/.git}"]=1
   fi
@@ -431,7 +432,7 @@ consider_tmp() {
   [ -d "$e" ] && hy_in_use "$e" && { skip "$e" "in use"; return; }
   [ -n "$(find "$e" -path '*/.git/*.lock' -print -quit 2>/dev/null)" ] && { skip "$e" "git lock file present"; return; }
   sz="$(bytes "$e")"
-  if [ "$APPLY" = 1 ]; then rm -rf -- "$e" 2>>"$LOG" || { skip "$e" "rm failed"; return; }; fi
+  if [ "$APPLY" = 1 ]; then rm -rf -- "$e" 2>>"$LOG" || { ERRORS=$((ERRORS+1)); skip "$e" "rm failed"; return; }; fi
   FREED=$((FREED+sz)); REMOVED=$((REMOVED+1))
   log "RM    $e (tmp, $(gb "$sz") GB)"
 }
@@ -515,6 +516,12 @@ fi
 DF="$(df --output=pcent "$DF_PATH" | tail -1 | tr -dc 0-9)"
 SUMMARY="freed $(gb "$FREED") GB | removed $REMOVED | skipped $SKIPPED | df ${DF}%"
 log "SUMMARY $SUMMARY"
+if [ "$APPLY" = 1 ]; then
+  # machine-readable run summary for the doctor check (state dir, tmpfs fallback when / is full)
+  hy_state_write gc-last.json "$(jq -cn --arg s "$START_ISO" --arg e "$(date -u +%FT%TZ)" --argjson r "$REMOVED" \
+      --argjson f "$((FREED / 1048576))" --argjson el "$((REMOVED + ERRORS))" --argjson er "$ERRORS" \
+      '{start:$s,end:$e,removed:$r,freed_mb:$f,eligible:$el,errors:$er}')" || log "WARN  could not write gc-last.json"
+fi
 
 if [ "$APPLY" = 1 ] && [ "$DF" -ge "$DF_ALERT" ] && [ -n "$RELAY" ]; then
   host="$(hostname -s)"

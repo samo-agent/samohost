@@ -14,9 +14,9 @@ SC="$SC"; scope=system; args=()
 for a in "\$@"; do if [ "\$a" = --user ]; then scope=user; else args+=("\$a"); fi; done
 set -- "\${args[@]}"
 case "\$1" in
-  list-unit-files)
+  list-units)
     for f in "\$SC/\$scope"/*.service; do [ -e "\$f" ] || continue
-      grep -q '^UnitFileState=enabled' "\$f" && echo "\$(basename "\$f") enabled"; done ;;
+      echo "\$(basename "\$f") loaded failed failed description"; done ;;
   show) cat "\$SC/\$scope/\$2" 2>/dev/null ;;
   reset-failed) echo "\$scope reset-failed \$2" >> "$T/sc.calls" ;;
   start) echo "\$scope start \$2" >> "$T/sc.calls"

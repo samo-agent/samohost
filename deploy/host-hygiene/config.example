@@ -11,3 +11,21 @@
 # GC_MR_REPOS=                       # repo names for the legacy {test,fix}-<repo>-MR<n> rule
 # HYGIENE_ALERT_URL=                 # JSON {"text": ...} webhook that receives alerts
 # GUARD_FLOOR_MB=7168                # disk-guard alerts below this much free space on /
+#
+# --- alerts (no tokens in git: put real values only in your private config) ---
+# HYGIENE_ALERT_CMD=                 # command receiving the alert text on stdin (wins over URL)
+# HYGIENE_ALERT_FALLBACK_CMD=        # secondary channel when the relay fails, e.g. 'wall'
+# HYGIENE_RELAY_UNIT=                # systemd unit of the relay; healed + retried on failure
+# HYGIENE_RELAY_SCOPE=user           # user | system
+# HYGIENE_STATE_DIR=$HOME/.local/state/host-hygiene   # alert-status.json, gc-last.json, unit-heal.tsv
+# --- /dev/shm guard ---
+# SHM_CLEAN_PCT=50  SHM_ALERT_PCT=80  SHM_MIN_AGE_H=6
+# --- reaper (OFF unless HYGIENE_REAPER=1 and --apply) ---
+# HYGIENE_REAPER=0  REAPER_MIN_AGE_S=604800  REAPER_GRACE_S=5
+# REAPER_SCOPE_DIRS=/tmp:/dev/shm:/run/user/<uid>:$HOME/workspace:$HOME/identities
+# --- unit self-heal ---
+# HEAL_UNITS="novnc vncserver@* <relay unit>"   # allowlist (globs)
+# HEAL_SCOPES="system user"  HEAL_MAX_PER_HOUR=3
+# --- log rotation / archive ---
+# HYGIENE_LOG_GLOBS=                 # default: identities/*/memory/*.log .openclaw/logs/*.log logs/*.log
+# SA_AGE_D=30  SA_RETAIN_D=180  SA_BACKUP=$HOME/backups
