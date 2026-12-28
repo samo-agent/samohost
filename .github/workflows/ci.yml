@@ -38,6 +38,8 @@ jobs:
           tar -xzf caddy.tar.gz caddy
           sudo mv caddy /usr/local/bin/caddy
           caddy version
+      - name: Shellcheck host-hygiene scripts
+        run: shellcheck -S warning deploy/host-hygiene/*.sh deploy/host-hygiene/tests/*.sh
       - run: bunx tsc --noEmit
       - run: bun test
         env:

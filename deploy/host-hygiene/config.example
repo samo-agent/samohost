@@ -1,0 +1,13 @@
+# host-hygiene configuration (copy to ~/.config/host-hygiene/config, shell KEY=value syntax).
+# Environment variables take precedence. Every value below shows its default.
+#
+# GC_HOME=$HOME                      # home of the agent user the GC cleans
+# GC_OLD_D=14                        # hard age (days) for checkouts and scratch dirs
+# GC_AGE_H=48                        # soft age (hours) for clean+pushed checkouts
+# GC_BACKUP=$GC_HOME/backups/workspace-gc
+# GC_BACKUP_D=60                     # backup retention (days)
+# GC_PROTECTED=                      # extra never-remove globs, colon separated, relative to GC_HOME
+# GC_GITLAB_GROUP=                   # GitLab group for the legacy MR/branch rules (empty = off)
+# GC_MR_REPOS=                       # repo names for the legacy {test,fix}-<repo>-MR<n> rule
+# HYGIENE_ALERT_URL=                 # JSON {"text": ...} webhook that receives alerts
+# GUARD_FLOOR_MB=7168                # disk-guard alerts below this much free space on /
