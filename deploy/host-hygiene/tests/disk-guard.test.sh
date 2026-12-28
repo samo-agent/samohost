@@ -22,4 +22,16 @@ exists "$T/tmp/old-entry" "--dry-run: nothing removed"
 "$DG" --apply > "$T/apply.out" 2>&1
 missing "$T/tmp/old-entry" "--apply removes old tmp entry"
 exists "$T/tmp/new-entry" "--apply keeps young tmp entry"
+echo "# /dev/shm is checked on every run, even when the root disk is healthy"
+cat > "$T/shmstub" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >> "$T/shm.calls"
+STUB
+chmod +x "$T/shmstub"
+: > "$T/shm.calls"
+GUARD_SHM_BIN="$T/shmstub" GUARD_T1_MB=0 "$DG" --apply >/dev/null 2>&1
+grep -qx -- '--apply' "$T/shm.calls" && ok "apply run: shm-guard --apply even with a healthy disk" || { bad "apply run: shm-guard --apply even with a healthy disk"; cat "$T/shm.calls"; }
+: > "$T/shm.calls"
+GUARD_SHM_BIN="$T/shmstub" GUARD_T1_MB=0 "$DG" >/dev/null 2>&1
+! grep -q -- '--apply' "$T/shm.calls" && [ -s "$T/shm.calls" ] && ok "dry-run: shm-guard called without --apply" || bad "dry-run: shm-guard called without --apply"
 finish
