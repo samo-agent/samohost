@@ -16,7 +16,8 @@
 # /dev/shm/disk-guard-unremovable and in the alert, and retried after 24h.
 # State lives in /dev/shm, which stays writable when / is full. Log lines that
 # cannot go to ~/logs go to /dev/shm/disk-guard.log.
-# --dry-run lists tier-1 /tmp candidates only.
+# Default (and --dry-run) only lists tier-1 /tmp candidates; --apply is required to delete.
+# Cron must call it with --apply.
 set -u
 # optional config file (KEY=value shell syntax), env vars win over it
 HYGIENE_CONFIG="${HYGIENE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/host-hygiene/config}"
@@ -34,7 +35,17 @@ GC_BIN="${GUARD_GC_BIN:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/workspace-
 DF_PATH="${GUARD_DF_PATH:-/}"
 TMP_DIR="${GUARD_TMP_DIR:-/tmp}"
 FLOOR_MB="${GUARD_FLOOR_MB:-7168}"
-DRY=0; [ "${1:-}" = "--dry-run" ] && DRY=1
+# Destructive by explicit flag only: no flag / --dry-run lists tier-1 /tmp candidates and exits.
+DRY=1
+for _a in "$@"; do
+  case "$_a" in
+    --apply) DRY=0 ;;
+    --dry-run) DRY=1 ;;
+    *) echo "unknown arg: $_a" >&2; exit 2 ;;
+  esac
+done
+T1_MB="${GUARD_T1_MB:-8192}"
+T2_MB="${GUARD_T2_MB:-6144}"
 free_kb() { df -k --output=avail "$DF_PATH" | tail -1 | tr -dc 0-9; }
 free_mb() { echo $(( $(free_kb) / 1024 )); }
 mb() { awk -v k="$1" 'BEGIN{v=k/1024; if (v > -0.05 && v < 0.05) v=0; printf "%.1f", v}'; }
@@ -136,13 +147,13 @@ alert() {  # $1 = free MB, $2 = freed KB this run
 prune_failed
 if [ "$DRY" = 1 ]; then clean_tmp 72; exit 0; fi
 f0k=$(free_kb); f=$((f0k / 1024))
-[ "$f" -ge 8192 ] && { rm -f "$STATE/disk-guard-alert.txt"; exit 0; }
+[ "$f" -ge "$T1_MB" ] && { rm -f "$STATE/disk-guard-alert.txt"; exit 0; }
 # Rotate at 20 MB so the guard's own log cannot fill the disk.
 [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 20971520 ] && mv -f "$LOG" "$LOG.1"
 log "start free=${f}MB"
 clean_tmp 72; clean_docker
 f=$(free_mb)
-if [ "$f" -lt 6144 ]; then
+if [ "$f" -lt "$T2_MB" ]; then
   log "tier 2 free=${f}MB"
   clean_tmp 24
   run_workspace_gc
