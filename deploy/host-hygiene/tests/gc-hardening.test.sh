@@ -107,7 +107,8 @@ exists "$W/w-MR1" "default run is dry-run (MR)"
 
 echo "# path-safety unit checks (hy_path_ok)"
 # shellcheck disable=SC1090
-HY_HOME="$H" HY_ROOTS="$W:$T/elsewhere" . "$ROOT/hygiene-lib.sh" 2>/dev/null || true
+export HY_HOME="$H" HY_ROOTS="$W:$T/elsewhere"
+. "$ROOT/hygiene-lib.sh"
 if declare -F hy_path_ok >/dev/null; then
   mkdir -p "$W/okdir"
   hy_path_ok "$W/okdir"            && ok "path ok: dir under root"       || bad "path ok: dir under root"
@@ -120,8 +121,10 @@ if declare -F hy_path_ok >/dev/null; then
   hy_path_ok "$W/nonexistent"      && bad "refuse nonexistent"           || ok "refuse nonexistent"
   hy_path_ok "$W/../home"          && bad "refuse dotdot"                || ok "refuse dotdot"
 else bad "hy_path_ok defined"; fi
+unset HY_HOME HY_ROOTS
 
 echo "# apply run 1"
+: > "$T/glab.calls"
 run_gc 1
 echo "## freshness"
 missing "$W/fr-top"        ".git touched, tree old -> removed"
@@ -178,7 +181,7 @@ missing "$W/bk-dirty" "dirty 20d -> removed"
 tar -tzf "$D/workspace__bk-dirty/untracked.tgz" 2>/dev/null | grep -q new-file && ok "untracked tgz has new-file" || bad "untracked tgz has new-file"
 ! tar -tzf "$D/workspace__bk-dirty/untracked.tgz" 2>/dev/null | grep -q node_modules && ok "untracked tgz excludes node_modules" || bad "untracked tgz excludes node_modules"
 missing "$W/bk-detached" "detached-HEAD commit 20d -> removed"
-if git bundle verify "$D/workspace__bk-detached/unpushed.bundle" >/dev/null 2>&1 && git bundle list-heads "$D/workspace__bk-detached/unpushed.bundle" 2>/dev/null | grep -q "$DET_SHA"; then ok "bundle verifies and contains the detached HEAD commit"; else bad "bundle verifies and contains the detached HEAD commit"; fi
+if git -C "$T/seed" bundle verify "$D/workspace__bk-detached/unpushed.bundle" >/dev/null 2>&1 && git bundle list-heads "$D/workspace__bk-detached/unpushed.bundle" 2>/dev/null | grep -q "$DET_SHA"; then ok "bundle verifies and contains the detached HEAD commit"; else bad "bundle verifies and contains the detached HEAD commit"; fi
 missing "$W/bk-norem" "repo with no remote -> removed"
 git bundle verify "$D/workspace__bk-norem/unpushed.bundle" >/dev/null 2>&1 && ok "no-remote repo: bundle (--all) verifies" || bad "no-remote repo: bundle (--all) verifies"
 [ -s "$D/workspace__bk-norem/uncommitted.patch" ] && ok "no-remote repo: patch saved" || bad "no-remote repo: patch saved"
