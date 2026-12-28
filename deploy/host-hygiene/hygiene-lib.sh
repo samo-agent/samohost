@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034
 # hygiene-lib.sh — shared helpers for the host-hygiene scripts. Source, do not execute.
 # Never uses sudo; every removal is performed by the running user only.
 #
