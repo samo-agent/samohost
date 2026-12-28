@@ -79,7 +79,7 @@ hy_refs_load() {
                 cat "$H"/.openclaw/*.json "$H"/.config/systemd/user/*.service "$H"/.config/systemd/user/*.timer \
                     /etc/systemd/system/*.service "$H"/bin/* "$H"/identities/*/scripts/* \
                     "$H"/identities/*/*.md "$H"/workspace/*.md "$H"/.openclaw/workspace/*.md 2>/dev/null; } \
-              | grep -aE "$H/|~/" || true)"
+              | grep -aE '/' || true)"   # any line that names a path (home, /dev/shm, /tmp ...)
 }
 # hy_referenced <path> — exact path ($H/x or ~/x) followed by a non-name char or EOL
 hy_referenced() {
@@ -94,3 +94,37 @@ hy_referenced() {
 
 # hy_foreign_owned <dir> — true when anything inside is not owned by the running user
 hy_foreign_owned() { [ -n "$(find "$1" ! -user "$HY_ME" -print -quit 2>/dev/null)" ]; }
+
+# ---- state / alert plumbing --------------------------------------------------------------
+# State must stay writable when the root disk is full: write to HYGIENE_STATE_DIR, fall back
+# to HYGIENE_STATE_FALLBACK (tmpfs). Readers use whichever copy is newer.
+HYGIENE_STATE_DIR="${HYGIENE_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/host-hygiene}"
+HYGIENE_STATE_FALLBACK="${HYGIENE_STATE_FALLBACK:-/dev/shm/host-hygiene-$(id -u)}"
+hy_uid() { echo "${HYGIENE_TEST_UID:-$(id -u)}"; }
+hy_now_iso() { date -u +%FT%TZ; }
+# hy_state_write <name> <content>: atomic; 0 when some copy was written
+hy_state_write() {
+  local name="$1" content="$2" d
+  for d in "$HYGIENE_STATE_DIR" "$HYGIENE_STATE_FALLBACK"; do
+    if mkdir -p "$d" 2>/dev/null && printf '%s\n' "$content" > "$d/.$name.$$" 2>/dev/null && mv -f "$d/.$name.$$" "$d/$name" 2>/dev/null; then
+      return 0
+    fi
+    rm -f "$d/.$name.$$" 2>/dev/null
+  done
+  return 1
+}
+# hy_state_path <name>: prints the newest existing copy ("" when none)
+hy_state_path() {
+  local name="$1" best="" d
+  for d in "$HYGIENE_STATE_DIR" "$HYGIENE_STATE_FALLBACK"; do
+    [ -f "$d/$name" ] || continue
+    if [ -z "$best" ] || [ "$d/$name" -nt "$best" ]; then best="$d/$name"; fi
+  done
+  echo "$best"
+}
+# hy_alert <text>: send through hygiene-alert.sh; never fails, never blocks (bounded)
+hy_alert() {
+  local here; here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  timeout -k 2 "${HYGIENE_ALERT_TOTAL_TIMEOUT:-60}" "$here/hygiene-alert.sh" "$1" >/dev/null 2>&1 || true
+  return 0
+}

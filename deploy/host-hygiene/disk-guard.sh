@@ -30,11 +30,13 @@ STATE="${GUARD_STATE_DIR:-/dev/shm}"      # must stay writable when / is full
 SHMLOG="$STATE/disk-guard.log"
 FAILED="$STATE/disk-guard-unremovable"   # lines: epoch<TAB>KB left<TAB>path
 GC_STAMP="$STATE/disk-guard-last-gc"
-RELAY="${HYGIENE_ALERT_URL:-}"           # JSON {text} webhook; empty = no relay
 GC_BIN="${GUARD_GC_BIN:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/workspace-gc.sh}"
 DF_PATH="${GUARD_DF_PATH:-/}"
 TMP_DIR="${GUARD_TMP_DIR:-/tmp}"
 FLOOR_MB="${GUARD_FLOOR_MB:-7168}"
+SHM_BIN="${GUARD_SHM_BIN:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/shm-guard.sh}"
+# shellcheck source=hygiene-lib.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hygiene-lib.sh"
 # Destructive by explicit flag only: no flag / --dry-run lists tier-1 /tmp candidates and exits.
 DRY=1
 for _a in "$@"; do
@@ -124,27 +126,36 @@ run_workspace_gc() {
 }
 
 alert() {  # $1 = free MB, $2 = freed KB this run
-  local f=$1 freed=$2 stamp="$STATE/disk-guard-last-alert" every=60 stuck img top text
+  local f=$1 freed=$2 stamp="$STATE/disk-guard-last-alert" every=60 stuck img top text p
   [ "$f" -lt 2048 ] && every=10
   stuck=$( [ -s "$FAILED" ] && sort -t$'\t' -k2,2nr "$FAILED" | head -5 |
            awk -F'\t' '{printf "%s%s (%.0f MB)", (NR>1?", ":""), $3, $2/1024}' )
   img=$(docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | sed -n 's/^Images //p')
   text="$(hostname -s) disk: only ${f} MB free after disk-guard cleanup (floor 7 GB). This run freed $(mb "$freed") MB."
-  [ -n "$stuck" ] && text="$text rm failed (root-owned or read-only files, needs sudo): $stuck."
+  [ -n "$stuck" ] && text="$text rm failed (root-owned or read-only files, remove by hand): $stuck."
   [ -n "$img" ] && text="$text Unused docker images: $img reclaimable; docker image prune -a needs the owner's words."
   echo "$(ts) $text" > "$STATE/disk-guard-alert.txt"
   log "ALERT free=${f}MB freed=$(mb "$freed")MB"
   [ -n "$(find "$stamp" -mmin -"$every" 2>/dev/null)" ] && return
   top=$(docker ps --format '{{.Names}} {{.RunningFor}}' 2>/dev/null | head -8 | tr '\n' ';')
-  if [ -n "$RELAY" ] && jq -cn --arg t ":warning: $text Running containers: $top" '{text:$t}' |
-     curl -sf -m 10 -o /dev/null -X POST -H 'Content-Type: application/json' --data-binary @- "$RELAY"; then
-    touch "$stamp"; log "ALERT sent to relay"
+  # hy_alert never fails or blocks (bounded, status in alert-status.json); an alert problem
+  # must not stop the guard.
+  hy_alert ":warning: $text Running containers: $top"
+  p="$(hy_state_path alert-status.json)"
+  if [ -n "$p" ] && [ "$(jq -r '.ok' "$p" 2>/dev/null)" = true ]; then
+    touch "$stamp" 2>/dev/null; log "ALERT sent"
   else
-    log "ALERT relay post failed (relay $RELAY); retry next run"
+    log "ALERT delivery FAILED (see alert-status.json); retry next run"
   fi
 }
 
+run_shm() {  # /dev/shm is RAM: checked on every run, whatever the root disk looks like
+  local a=(); [ "$DRY" = 0 ] && a=(--apply)
+  timeout -k 5 "${GUARD_SHM_TIMEOUT:-120}" "$SHM_BIN" "${a[@]}" >/dev/null 2>&1 || log "WARN  shm-guard failed or timed out"
+}
+
 prune_failed
+run_shm
 if [ "$DRY" = 1 ]; then clean_tmp 72; exit 0; fi
 f0k=$(free_kb); f=$((f0k / 1024))
 [ "$f" -ge "$T1_MB" ] && { rm -f "$STATE/disk-guard-alert.txt"; exit 0; }
