@@ -16,6 +16,7 @@
 import { spawnSync } from "node:child_process";
 import { buildAuditScript, parseAuditOutput } from "../audit/batch.ts";
 import { redact } from "../ssh/runner.ts";
+import { parseHostHygieneOutput } from "../doctor/host-hygiene.ts";
 import {
   defaultKnownHostsDir,
   runRemote,
@@ -480,6 +481,17 @@ function evaluateDoctorCheck(
     };
   }
 
+  // host-hygiene probes: custom parsers (warnings ride as findings on a pass).
+  if (check.kind === "hygiene") {
+    const parsed = parseHostHygieneOutput(check.id, observed);
+    return {
+      id: check.id,
+      description: check.description,
+      group: check.group,
+      ...parsed,
+    };
+  }
+
   // pg-localhost: special parser.
   if (check.id === "pg-localhost") {
     const parsed = parsePgLocalhostOutput(observed);
@@ -596,11 +608,12 @@ const GROUP_HEADERS: Record<DoctorGroup, string> = {
   "core-suspicious": "CORE — suspicious",
   "app-db": "APP / DATABASE",
   "infra-sizing": "INFRA — sizing",
+  "host-hygiene": "HOST — hygiene",
 };
 
 function formatDoctor(results: DoctorResult[]): string {
   const lines: string[] = [];
-  const groups: DoctorGroup[] = ["core-host", "core-liveness", "core-suspicious", "app-db", "infra-sizing"];
+  const groups: DoctorGroup[] = ["core-host", "core-liveness", "core-suspicious", "app-db", "infra-sizing", "host-hygiene"];
 
   for (const group of groups) {
     const groupResults = results.filter((r) => r.group === group);
@@ -614,7 +627,7 @@ function formatDoctor(results: DoctorResult[]): string {
           : "  (probe needs root — not verifiable as this user)";
       }
       if (r.status === "skip") {
-        line += "  n/a (infra mode / no app)";
+        line += r.stdout ? `  ${r.stdout}` : "  n/a (infra mode / no app)";
       }
       lines.push(line);
       if (r.findings && r.findings.length > 0) {

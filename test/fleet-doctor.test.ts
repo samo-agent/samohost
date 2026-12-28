@@ -128,6 +128,14 @@ function passRunner(overrides: Record<string, string> = {}): RemoteRunner {
       "rls-nonsuperuser": "f",
       "pg-localhost": "LISTEN 0 128 127.0.0.1:5432 0.0.0.0:*",
       "app-health": "200",
+      // host-hygiene group: a healthy VM that has not opted in to host-hygiene
+      "hh-root-disk": "pct=40",
+      "hh-shm": "pct=1",
+      "hh-failed-units": "SCOPE system\nSCOPE user\nEND",
+      "hh-alert-relay": "END",
+      "hh-installed": "NOW 1\nCRON\nTIMERS\nSTATE\nGC\nEND",
+      "hh-big-logs": "END",
+      "hh-unit-resilience": "SCOPE system\nSCOPE user\nEND",
       ...overrides,
     };
     const stdout = ids

@@ -104,8 +104,8 @@ describe("hh-alert-relay", () => {
     const out = `FILE /a\n${alertJson({ ok: false, last_fail: iso(5000) })}\nFILE /b\n${alertJson({ ok: true, last_ok: iso(10) })}\nEND`;
     expect(p("hh-alert-relay", out).status).toBe("pass");
   });
-  test("no status file => unknown (relay never verified)", () => {
-    expect(p("hh-alert-relay", "END").status).toBe("unknown");
+  test("no status file => skip (alerting not in use; keeps fleet VMs that did not opt in out of 'unknown')", () => {
+    expect(p("hh-alert-relay", "END").status).toBe("skip");
   });
   test("corrupt JSON => unknown", () => {
     expect(p("hh-alert-relay", "FILE /x\n{nope\nEND").status).toBe("unknown");
@@ -201,7 +201,7 @@ describe("wiring", () => {
   test("probes never need sudo and never write", () => {
     for (const c of hostHygieneChecks) {
       expect(c.requiresSudo).toBeFalsy();
-      expect(c.probeCommand).not.toMatch(/\bsudo\b|\brm\b|>\s*\/|\bsystemctl\s+(start|stop|restart)/);
+      expect(c.probeCommand).not.toMatch(/\bsudo\b|\brm\b|>>?\s*(?!\/dev\/null|&)[\w$"\/.]|\bsystemctl\s+(start|stop|restart)/);
     }
   });
   test("auditVm returns host-hygiene results from the one runner call", async () => {

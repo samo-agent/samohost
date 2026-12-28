@@ -13,9 +13,10 @@
 import type { AuditCheck } from "../types.ts";
 import { hardeningModule } from "../cloudinit/hardening.ts";
 import { PG_CONNINFO_BASH } from "../app/pg-conninfo.ts";
+import { hostHygieneChecks } from "./host-hygiene.ts";
 
-export type DoctorGroup = "core-host" | "core-liveness" | "core-suspicious" | "app-db" | "infra-sizing";
-export type DoctorKind = "match" | "liveness" | "suspicious";
+export type DoctorGroup = "core-host" | "core-liveness" | "core-suspicious" | "app-db" | "infra-sizing" | "host-hygiene";
+export type DoctorKind = "match" | "liveness" | "suspicious" | "hygiene";
 
 export interface DoctorCheck extends AuditCheck {
   group: DoctorGroup;
@@ -527,6 +528,9 @@ export function buildDoctorChecks(
   } else {
     checks.push(...appDbCheckTemplates);
   }
+
+  // 8. Host hygiene (disk, /dev/shm, units, alert path, GC): same single audit script.
+  checks.push(...hostHygieneChecks);
 
   return checks;
 }
