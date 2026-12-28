@@ -19,9 +19,9 @@ age() { find "$1" -exec touch -h -d "${2:-5} days ago" {} +; }
 cat > "$T/stub/glab" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
-  *merge_requests/1)  echo '{"state":"merged"}' ;;
-  *merge_requests/2)  echo '{"state":"opened"}' ;;
-  *merge_requests/3)  echo '{"state":"closed"}' ;;
+  *merge_requests/1)  echo '{"state":"merged","source_branch":"feat-done"}' ;;
+  *merge_requests/2)  echo '{"state":"opened","source_branch":"feat-done"}' ;;
+  *merge_requests/3)  echo '{"state":"closed","source_branch":"feat-done"}' ;;
   *source_branch=feat-open*) echo '[{"iid":9}]' ;;
   *source_branch=*)   echo '[]' ;;
   *) exit 1 ;;
@@ -104,11 +104,11 @@ touch -d "70 days ago" "$BK/2020-01-01/expired" "$BK/2020-01-01"; touch -d "10 d
 ( cd "$W/inuse-old" && exec sleep 300 ) & SLEEPER=$!
 sleep 0.3
 
-export GC_HOME="$H" GC_LOG="$T/gc.log" GC_RELAY_URL="" GC_SKIP_DOCKER=1 GC_GITLAB_GROUP=grp GC_MR_REPOS="repo-a repo-b repo-d" GC_PROTECTED="workspace/air-reactivate"
+export GC_HOME="$H" GC_LOG="$T/gc.log" GC_RELAY_URL="" GC_SKIP_DOCKER=1 GC_PROTECTED="workspace/air-reactivate" GC_ROOTS="$T/elsewhere"
 
 echo "# dry-run"
 "$GC" > "$T/dry.out"
-EXP=$((17 + ROOTTEST))
+EXP=17   # root-owned leftovers are no longer removed (no sudo): ROOTTEST dir is kept
 if grep -q "SUMMARY freed .* GB | removed $EXP | skipped .* | df [0-9]*%" "$T/dry.out"; then ok "dry-run summary line reports $EXP candidates"; else bad "dry-run summary (want $EXP)"; grep SUMMARY "$T/dry.out"; fi
 exists "$W/clean-old" "dry-run deletes nothing"
 exists "$W/dirty-ancient" "dry-run deletes nothing (hard age)"
@@ -158,7 +158,7 @@ missing "$W/parent-ancient"         "old parent whose worktrees are all old -> r
 exists  "$W/parent-busy"            "old parent with a recent linked worktree -> kept"
 exists  "$T/elsewhere/child-recent" "recent linked worktree -> kept"
 missing "$H/identities/agent-a/worktrees/broken-ancient" "broken worktree (parent gone), 20d -> removed"
-if [ "$ROOTTEST" = 1 ]; then missing "$W/root-ancient" "old checkout with root-owned files -> removed via sudo"; fi
+if [ "$ROOTTEST" = 1 ]; then exists "$W/root-ancient" "old checkout with root-owned files -> kept (no sudo rm)"; fi
 D="$BK/$(date +%F)"
 if [ -s "$D/workspace__dirty-ancient/uncommitted.patch" ] && grep -q '^+x' "$D/workspace__dirty-ancient/uncommitted.patch"; then ok "backup: uncommitted diff saved"; else bad "backup: uncommitted diff saved"; ls -R "$D" 2>/dev/null | head -30; fi
 if tar -tzf "$D/workspace__dirty-ancient/untracked.tgz" 2>/dev/null | grep -q new-file; then ok "backup: untracked files saved"; else bad "backup: untracked files saved"; fi
